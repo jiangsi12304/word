@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>单词查询工具</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    
+    <!-- 配置Tailwind自定义主题 -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#3B82F6',
+                        secondary: '#10B981',
+                        neutral: '#64748B',
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+            .search-focus {
+                @apply focus:ring-2 focus:ring-primary/50 focus:border-primary;
+            }
+            .card-hover {
+                @apply transition-all duration-300 hover:shadow-lg hover:-translate-y-1;
+            }
+            .memo-item {
+                @apply p-3 border-b border-gray-100 last:border-0 hover:bg-gray-50 transition-colors;
+            }
+            .panel-toggle {
+                @apply transition-all duration-300 ease-in-out;
+            }
+            .word-item {
+                @apply p-2 border-b border-gray-100 last:border-0 hover:bg-gray-50 transition-colors cursor-pointer;
+            }
+            .example-text {
+                @apply text-sm text-gray-600 italic mt-1 pl-1 border-l-2 border-primary/30;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen font-sans">
+    <div class="container mx-auto px-4 py-8 max-w-6xl">
+        <!-- 页面标题 -->
+        <header class="text-center mb-8">
+            <h1 class="text-[clamp(1.8rem,5vw,2.5rem)] font-bold text-gray-800 mb-2">
+                <i class="fa fa-book text-primary mr-3"></i>单词查询
+            </h1>
+            <p class="text-neutral text-lg">查询单词含义、添加到备忘录并查看例句</p>
+        </header>
+        
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- 左上角：可折叠词库面板 -->
+            <div class="lg:col-span-3 order-1 lg:order-1">
+                <div class="bg-white rounded-xl shadow-md overflow-hidden sticky top-4">
+                    <!-- 词库标题栏（可点击展开/折叠） -->
+                    <div id="wordBankHeader" class="p-4 cursor-pointer flex items-center justify-between">
+                        <h2 class="text-lg font-bold text-gray-800 flex items-center">
+                            <i class="fa fa-list-ul text-primary mr-2"></i>
+                            <span>词库单词</span>
+                        </h2>
+                        <i id="wordBankToggleIcon" class="fa fa-chevron-down text-neutral transition-transform duration-300"></i>
+                    </div>
+                    
+                    <!-- 词库内容区域（默认隐藏） -->
+                    <div id="wordBankContent" class="panel-toggle max-h-0 overflow-hidden opacity-0">
+                        <div id="wordList" class="max-h-[400px] overflow-y-auto">
+                            <!-- 词库内容将通过JS动态添加 -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 中间：查询区域 -->
+            <div class="lg:col-span-6 order-3 lg:order-2">
+                <!-- 搜索区域 -->
+                <div class="mb-6 bg-white rounded-xl shadow-md p-6">
+                    <div class="flex flex-col sm:flex-row gap-3">
+                        <input 
+                            type="text" 
+                            id="wordInput" 
+                            placeholder="请输入要查询的单词..." 
+                            class="flex-1 px-4 py-3 rounded-lg border border-gray-300 search-focus outline-none transition-all"
+                        >
+                        <button 
+                            id="searchBtn" 
+                            class="bg-primary hover:bg-primary/90 text-white px-6 py-3 rounded-lg transition-all flex items-center justify-center gap-2 font-medium"
+                        >
+                            <i class="fa fa-search"></i>
+                            <span>查询</span>
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- 结果展示区域 -->
+                <div id="resultArea" class="hidden mb-6">
+                    <!-- 找到结果时显示 -->
+                    <div id="resultCard" class="hidden bg-white rounded-xl shadow-md p-6 card-hover">
+                        <div class="flex justify-between items-start mb-4">
+                            <div>
+                                <h2 id="word" class="text-2xl font-bold text-gray-800"></h2>
+                                <p id="pos" class="text-neutral italic"></p>
+                            </div>
+                            <span id="number" class="bg-primary/10 text-primary px-3 py-1 rounded-full text-sm font-medium">
+                                词库单词
+                            </span>
+                        </div>
+                        
+                        <div class="mb-4">
+                            <h3 class="text-gray-600 font-medium mb-2">含义：</h3>
+                            <p id="meaning" class="text-gray-700 text-lg"></p>
+                        </div>
+                        
+                        <!-- 例句展示 -->
+                        <div class="mb-4">
+                            <h3 class="text-gray-600 font-medium mb-2">例句：</h3>
+                            <p id="example" class="example-text"></p>
+                        </div>
+                        
+                        <div class="flex justify-between items-center">
+                            <div class="text-sm text-neutral/80">
+                                <p>来源：<span id="source"></span></p>
+                            </div>
+                            <button id="addToMemoBtn" class="bg-secondary hover:bg-secondary/90 text-white px-4 py-2 rounded-lg transition-all flex items-center gap-1 text-sm">
+                                <i class="fa fa-plus-circle"></i>
+                                <span>添加到备忘录</span>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- 未找到结果时显示 - 添加新词表单 -->
+                    <div id="addNewWordForm" class="hidden bg-white rounded-xl shadow-md p-6">
+                        <div class="mb-4 text-center">
+                            <i class="fa fa-plus-circle text-4xl text-primary/70 mb-3"></i>
+                            <h3 class="text-xl font-medium text-gray-800">添加新单词</h3>
+                            <p class="text-neutral mt-1">词库中未找到该单词，您可以手动添加</p>
+                        </div>
+                        
+                        <form id="newWordForm">
+                            <div class="mb-4">
+                                <label for="newWord" class="block text-gray-700 mb-1 text-sm">单词</label>
+                                <input 
+                                    type="text" 
+                                    id="newWord" 
+                                    class="w-full px-4 py-2 rounded-lg border border-gray-300 search-focus outline-none transition-all"
+                                    readonly
+                                >
+                            </div>
+                            
+                            <div class="mb-4">
+                                <label for="newWordPos" class="block text-gray-700 mb-1 text-sm">词性</label>
+                                <select 
+                                    id="newWordPos" 
+                                    class="w-full px-4 py-2 rounded-lg border border-gray-300 search-focus outline-none transition-all"
+                                >
+                                    <option value="名词">名词</option>
+                                    <option value="动词">动词</option>
+                                    <option value="形容词">形容词</option>
+                                    <option value="副词">副词</option>
+                                    <option value="介词">介词</option>
+                                    <option value="连词">连词</option>
+                                    <option value="代词">代词</option>
+                                    <option value="感叹词">感叹词</option>
+                                </select>
+                            </div>
+                            
+                            <div class="mb-4">
+                                <label for="newWordMeaning" class="block text-gray-700 mb-1 text-sm">中文含义</label>
+                                <textarea 
+                                    id="newWordMeaning" 
+                                    rows="3"
+                                    class="w-full px-4 py-2 rounded-lg border border-gray-300 search-focus outline-none transition-all"
+                                    placeholder="请输入单词的中文含义..."
+                                    required
+                                ></textarea>
+                            </div>
+                            
+                            <div class="mb-4">
+                                <label for="newWordExample" class="block text-gray-700 mb-1 text-sm">例句（可选）</label>
+                                <input 
+                                    type="text" 
+                                    id="newWordExample" 
+                                    class="w-full px-4 py-2 rounded-lg border border-gray-300 search-focus outline-none transition-all"
+                                    placeholder="请输入包含该单词的例句..."
+                                >
+                            </div>
+                            
+                            <div class="flex justify-end gap-3">
+                                <button 
+                                    type="button" 
+                                    id="cancelAddWordBtn" 
+                                    class="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+                                >
+                                    取消
+                                </button>
+                                <button 
+                                    type="submit" 
+                                    class="bg-secondary hover:bg-secondary/90 text-white px-4 py-2 rounded-lg transition-all flex items-center gap-1"
+                                >
+                                    <i class="fa fa-save"></i>
+                                    <span>保存到备忘录</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+                
+                <!-- 加载状态 -->
+                <div id="loading" class="hidden text-center py-10 bg-white rounded-xl shadow-md">
+                    <div class="inline-block animate-spin rounded-full h-10 w-10 border-b-2 border-primary"></div>
+                    <p class="mt-3 text-neutral">加载中...</p>
+                </div>
+                
+                <!-- 错误提示 -->
+                <div id="error" class="hidden bg-red-50 border border-red-200 rounded-lg p-4 text-red-600">
+                    <i class="fa fa-exclamation-circle mr-2"></i>
+                    <span id="errorMessage">加载词库失败，请稍后再试</span>
+                </div>
+            </div>
+            
+            <!-- 右上角：可折叠备忘录区域 -->
+            <div class="lg:col-span-3 order-2 lg:order-3">
+                <div class="bg-white rounded-xl shadow-md overflow-hidden sticky top-4">
+                    <!-- 备忘录标题栏（可点击展开/折叠） -->
+                    <div id="memoHeader" class="p-4 cursor-pointer flex items-center justify-between">
+                        <h2 class="text-lg font-bold text-gray-800 flex items-center">
+                            <i class="fa fa-sticky-note text-primary mr-2"></i>
+                            <span>备忘录</span>
+                        </h2>
+                        <div class="flex items-center gap-2">
+                            <span id="memoCount" class="bg-primary/10 text-primary px-2 py-1 rounded text-sm">0 个单词</span>
+                            <i id="memoToggleIcon" class="fa fa-chevron-down text-neutral transition-transform duration-300"></i>
+                        </div>
+                    </div>
+                    
+                    <!-- 备忘录内容区域（默认隐藏） -->
+                    <div id="memoContent" class="panel-toggle max-h-0 overflow-hidden opacity-0">
+                        <div class="px-4 pb-2 pt-0 flex justify-between">
+                            <button id="clearMemoBtn" class="text-red-500 hover:text-red-600 text-sm flex items-center gap-1 transition-colors">
+                                <i class="fa fa-trash-o"></i>
+                                <span>清空</span>
+                            </button>
+                            <button id="sortMemoBtn" class="text-neutral hover:text-gray-800 text-sm flex items-center gap-1 transition-colors">
+                                <i class="fa fa-sort"></i>
+                                <span>按次数排序</span>
+                            </button>
+                        </div>
+                        
+                        <div id="memoList" class="px-4 pb-4 max-h-[400px] overflow-y-auto">
+                            <div id="emptyMemo" class="text-center py-10 text-neutral/50">
+                                <i class="fa fa-file-text-o text-4xl mb-3"></i>
+                                <p>备忘录为空</p>
+                                <p class="text-sm mt-1">查询单词后可添加到此处</p>
+                            </div>
+                            <!-- 备忘录内容将通过JS动态添加 -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 存储单词数据和备忘录数据
+        let wordsData = [];
+        let memoData = {};
+        let currentWord = null;
+        let currentSearchTerm = ''; // 当前查询的单词
+        let memoVisible = false; // 备忘录是否可见
+        let wordBankVisible = false; // 词库是否可见
+        
+        // DOM元素
+        const wordInput = document.getElementById('wordInput');
+        const searchBtn = document.getElementById('searchBtn');
+        const resultArea = document.getElementById('resultArea');
+        const resultCard = document.getElementById('resultCard');
+        const addNewWordForm = document.getElementById('addNewWordForm');
+        const newWordForm = document.getElementById('newWordForm');
+        const newWordInput = document.getElementById('newWord');
+        const newWordMeaning = document.getElementById('newWordMeaning');
+        const newWordPos = document.getElementById('newWordPos');
+        const newWordExample = document.getElementById('newWordExample');
+        const cancelAddWordBtn = document.getElementById('cancelAddWordBtn');
+        const loading = document.getElementById('loading');
+        const error = document.getElementById('error');
+        const wordList = document.getElementById('wordList');
+        const addToMemoBtn = document.getElementById('addToMemoBtn');
+        const memoList = document.getElementById('memoList');
+        const emptyMemo = document.getElementById('emptyMemo');
+        const memoCount = document.getElementById('memoCount');
+        const clearMemoBtn = document.getElementById('clearMemoBtn');
+        const sortMemoBtn = document.getElementById('sortMemoBtn');
+        const exampleElement = document.getElementById('example');
+        
+        // 面板元素
+        const memoHeader = document.getElementById('memoHeader');
+        const memoContent = document.getElementById('memoContent');
+        const memoToggleIcon = document.getElementById('memoToggleIcon');
+        const wordBankHeader = document.getElementById('wordBankHeader');
+        const wordBankContent = document.getElementById('wordBankContent');
+        const wordBankToggleIcon = document.getElementById('wordBankToggleIcon');
+        
+        // 初始化
+        function init() {
+            // 从localStorage加载备忘录数据
+            loadMemoData();
+            // 渲染备忘录
+            renderMemoList();
+            // 加载单词数据
+            loadWordsData();
+            // 绑定面板展开/折叠事件
+            bindPanelToggleEvents();
+            // 绑定添加新单词表单事件
+            bindAddWordFormEvents();
+        }
+        
+        // 从JSON文件加载单词数据
+        async function loadWordsData() {
+            try {
+                showLoading();
+                const response = await fetch('words1.json');
+                
+                if (!response.ok) {
+                    throw new Error('加载失败');
+                }
+                
+                wordsData = await response.json();
+                hideLoading();
+                renderWordList();
+                
+                // 绑定搜索事件
+                bindSearchEvents();
+            } catch (err) {
+                hideLoading();
+                showError();
+                console.error('加载单词数据失败:', err);
+            }
+        }
+        
+        // 从localStorage加载备忘录数据
+        function loadMemoData() {
+            const savedMemo = localStorage.getItem('wordMemo');
+            if (savedMemo) {
+                memoData = JSON.parse(savedMemo);
+            }
+        }
+        
+        // 保存备忘录数据到localStorage
+        function saveMemoData() {
+            localStorage.setItem('wordMemo', JSON.stringify(memoData));
+            updateMemoCount();
+        }
+        
+        // 渲染单词列表
+        function renderWordList() {
+            wordList.innerHTML = '';
+            
+            if (wordsData.length === 0) {
+                const emptyItem = document.createElement('div');
+                emptyItem.className = 'text-center py-6 text-neutral/50';
+                emptyItem.innerHTML = '<p>词库为空</p>';
+                wordList.appendChild(emptyItem);
+                return;
+            }
+            
+            wordsData.forEach(wordItem => {
+                const wordElement = document.createElement('div');
+                wordElement.className = 'word-item';
+                wordElement.textContent = wordItem.word;
+                wordElement.addEventListener('click', () => {
+                    wordInput.value = wordItem.word;
+                    searchWord();
+                });
+                wordList.appendChild(wordElement);
+            });
+        }
+        
+        // 生成或获取单词例句
+        function getWordExample(wordItem) {
+            // 如果单词数据中已有例句，直接使用
+            if (wordItem.example) {
+                return wordItem.example;
+            }
+            
+            // 否则根据单词词性生成简单例句
+            const word = wordItem.word;
+            const pos = wordItem.pos || '';
+            
+            // 不同词性的简单例句模板
+            const examples = {
+                '名词': `I need to learn the new ${word}.`,
+                '动词': `She can ${word} very well.`,
+                '形容词': `This is a ${word} opportunity.`,
+                '副词': `He speaks ${word}.`,
+                '介词': `The book is ${word} the table.`,
+                '连词': `I like coffee ${word} she prefers tea.`,
+                '代词': `${word} is a good friend of mine.`,
+                '感叹词': `${word}! That's amazing!`
+            };
+            
+            // 找到匹配的词性例句，没有则使用通用模板
+            return examples[pos] || `The word "${word}" is important.`;
+        }
+        
+        // 搜索单词
+        function searchWord() {
+            const searchTerm = wordInput.value.trim().toLowerCase();
+            currentSearchTerm = searchTerm;
+            
+            if (!searchTerm) {
+                return;
+            }
+            
+            // 在单词数据中查找
+            const foundWord = wordsData.find(item => 
+                item.word.toLowerCase() === searchTerm
+            );
+            
+            currentWord = foundWord;
+            showResultArea();
+            
+            if (foundWord) {
+                // 找到单词，显示结果卡片
+                showResultCard();
+                hideAddNewWordForm();
+                
+                // 获取例句
+                const example = getWordExample(foundWord);
+                
+                // 显示找到的结果
+                document.getElementById('word').textContent = foundWord.word;
+                document.getElementById('pos').textContent = foundWord.pos;
+                document.getElementById('meaning').textContent = foundWord.meaning;
+                document.getElementById('source').textContent = foundWord.source || '词库';
+                exampleElement.textContent = example;
+                
+                // 检查是否已在备忘录中
+                if (memoData[foundWord.word]) {
+                    addToMemoBtn.innerHTML = '<i class="fa fa-check-circle"></i><span>已在备忘录中</span>';
+                    addToMemoBtn.disabled = true;
+                    addToMemoBtn.classList.add('opacity-70', 'cursor-not-allowed');
+                } else {
+                    addToMemoBtn.innerHTML = '<i class="fa fa-plus-circle"></i><span>添加到备忘录</span>';
+                    addToMemoBtn.disabled = false;
+                    addToMemoBtn.classList.remove('opacity-70', 'cursor-not-allowed');
+                }
+                
+                // 更新查询次数（即使未添加到备忘录也记录查询次数）
+                updateWordQueryCount(foundWord.word, example);
+            } else {
+                // 未找到单词，显示添加表单
+                hideResultCard();
+                showAddNewWordForm();
+                
+                // 填充查询的单词到表单
+                newWordInput.value = searchTerm;
+                newWordMeaning.value = '';
+                newWordExample.value = '';
+                newWordPos.selectedIndex = 0;
+            }
+        }
+        
+        // 更新单词查询次数，同时保存例句
+        function updateWordQueryCount(word, example) {
+            if (!memoData[word]) {
+                // 如果不在备忘录中，创建一个临时记录但不显示在备忘录
+                memoData[word] = {
+                    word: word,
+                    ...wordsData.find(item => item.word === word),
+                    queryCount: 1,
+                    inMemo: false,
+                    example: example,
+                    isCustom: false // 标记为非自定义单词
+                };
+            } else {
+                // 如果已存在，增加查询次数
+                memoData[word].queryCount++;
+                // 确保例句已保存
+                if (!memoData[word].example) {
+                    memoData[word].example = example;
+                }
+            }
+            saveMemoData();
+        }
+        
+        // 添加单词到备忘录
+        function addToMemo() {
+            if (!currentWord) return;
+            
+            const word = currentWord.word;
+            const example = getWordExample(currentWord);
+            
+            if (!memoData[word]) {
+                memoData[word] = {
+                    ...currentWord,
+                    queryCount: 1,
+                    inMemo: true,
+                    example: example,
+                    isCustom: false // 标记为非自定义单词
+                };
+            } else {
+                memoData[word].inMemo = true;
+                // 确保例句已保存
+                if (!memoData[word].example) {
+                    memoData[word].example = example;
+                }
+            }
+            
+            saveMemoData();
+            renderMemoList();
+            
+            // 更新按钮状态
+            addToMemoBtn.innerHTML = '<i class="fa fa-check-circle"></i><span>已在备忘录中</span>';
+            addToMemoBtn.disabled = true;
+            addToMemoBtn.classList.add('opacity-70', 'cursor-not-allowed');
+            
+            // 显示添加成功提示
+            showToast(`${word} 已添加到备忘录`);
+            
+            // 如果备忘录是关闭状态，自动打开它
+            if (!memoVisible) {
+                toggleMemoVisibility();
+            }
+        }
+        
+        // 保存新添加的单词到备忘录
+        function saveNewWordToMemo(e) {
+            e.preventDefault();
+            
+            const word = newWordInput.value.trim();
+            const meaning = newWordMeaning.value.trim();
+            const pos = newWordPos.value;
+            let example = newWordExample.value.trim();
+            
+            if (!word || !meaning) {
+                showToast('请输入单词和中文含义', 'error');
+                return;
+            }
+            
+            // 如果没有输入例句，自动生成一个
+            if (!example) {
+                example = getWordExample({word, pos});
+            }
+            
+            // 添加到备忘录数据
+            memoData[word] = {
+                word: word,
+                pos: pos,
+                meaning: meaning,
+                example: example,
+                queryCount: 1,
+                inMemo: true,
+                isCustom: true, // 标记为自定义单词
+                source: '自定义添加'
+            };
+            
+            saveMemoData();
+            renderMemoList();
+            
+            // 显示成功提示
+            showToast(`单词 "${word}" 已添加到备忘录`);
+            
+            // 隐藏添加表单，清空输入
+            hideAddNewWordForm();
+            wordInput.value = '';
+            
+            // 打开备忘录
+            if (!memoVisible) {
+                toggleMemoVisibility();
+            }
+        }
+        
+        // 从备忘录移除单词
+        function removeFromMemo(word) {
+            if (memoData[word]) {
+                memoData[word].inMemo = false;
+                saveMemoData();
+                renderMemoList();
+                
+                // 如果当前显示的是这个单词，更新按钮状态
+                if (currentWord && currentWord.word === word) {
+                    addToMemoBtn.innerHTML = '<i class="fa fa-plus-circle"></i><span>添加到备忘录</span>';
+                    addToMemoBtn.disabled = false;
+                    addToMemoBtn.classList.remove('opacity-70', 'cursor-not-allowed');
+                }
+            }
+        }
+        
+        // 渲染备忘录列表（包含例句）
+        function renderMemoList() {
+            // 过滤出在备忘录中的单词
+            const memoWords = Object.values(memoData).filter(item => item.inMemo);
+            
+            // 更新备忘录计数
+            updateMemoCount();
+            
+            // 清空列表
+            memoList.innerHTML = '';
+            
+            // 如果备忘录为空，显示提示
+            if (memoWords.length === 0) {
+                memoList.appendChild(emptyMemo);
+                return;
+            }
+            
+            // 添加备忘录项目（包含例句）
+            memoWords.forEach(item => {
+                const memoItem = document.createElement('div');
+                memoItem.className = 'memo-item';
+                
+                // 为自定义单词添加标识
+                const customBadge = item.isCustom ? 
+                    '<span class="ml-2 text-xs bg-purple-100 text-purple-600 px-1.5 py-0.5 rounded">自定义</span>' : '';
+                
+                memoItem.innerHTML = `
+                    <div class="w-full">
+                        <div class="font-medium flex justify-between">
+                            <span>${item.word}${customBadge}</span>
+                            <span class="text-xs bg-gray-100 px-2 py-0.5 rounded">${item.pos}</span>
+                        </div>
+                        <div class="text-sm text-gray-700 mt-1">${item.meaning}</div>
+                        <div class="text-xs text-neutral mt-1">查询次数: ${item.queryCount}</div>
+                        <div class="example-text mt-2">${item.example}</div>
+                        <button class="text-red-400 hover:text-red-600 transition-colors mt-2 text-sm" 
+                                onclick="removeFromMemo('${item.word}')">
+                            <i class="fa fa-times mr-1"></i>移除
+                        </button>
+                    </div>
+                `;
+                memoList.appendChild(memoItem);
+            });
+        }
+        
+        // 按查询次数排序备忘录
+        function sortMemoByCount() {
+            // 获取当前的备忘录单词
+            const memoWords = Object.values(memoData).filter(item => item.inMemo);
+            
+            // 排序（从高到低）
+            const sortedWords = memoWords.sort((a, b) => b.queryCount - a.queryCount);
+            
+            // 重新渲染
+            memoList.innerHTML = '';
+            sortedWords.forEach(item => {
+                const memoItem = document.createElement('div');
+                memoItem.className = 'memo-item';
+                
+                // 为自定义单词添加标识
+                const customBadge = item.isCustom ? 
+                    '<span class="ml-2 text-xs bg-purple-100 text-purple-600 px-1.5 py-0.5 rounded">自定义</span>' : '';
+                
+                memoItem.innerHTML = `
+                    <div class="w-full">
+                        <div class="font-medium flex justify-between">
+                            <span>${item.word}${customBadge}</span>
+                            <span class="text-xs bg-gray-100 px-2 py-0.5 rounded">${item.pos}</span>
+                        </div>
+                        <div class="text-sm text-gray-700 mt-1">${item.meaning}</div>
+                        <div class="text-xs text-neutral mt-1">查询次数: ${item.queryCount}</div>
+                        <div class="example-text mt-2">${item.example}</div>
+                        <button class="text-red-400 hover:text-red-600 transition-colors mt-2 text-sm" 
+                                onclick="removeFromMemo('${item.word}')">
+                            <i class="fa fa-times mr-1"></i>移除
+                        </button>
+                    </div>
+                `;
+                memoList.appendChild(memoItem);
+            });
+        }
+        
+        // 清空备忘录
+        function clearMemo() {
+            if (confirm('确定要清空所有备忘录内容吗？')) {
+                // 只修改inMemo状态，保留查询次数和例句
+                Object.keys(memoData).forEach(word => {
+                    memoData[word].inMemo = false;
+                });
+                
+                saveMemoData();
+                renderMemoList();
+                
+                // 如果当前有显示的单词，更新按钮状态
+                if (currentWord) {
+                    addToMemoBtn.innerHTML = '<i class="fa fa-plus-circle"></i><span>添加到备忘录</span>';
+                    addToMemoBtn.disabled = false;
+                    addToMemoBtn.classList.remove('opacity-70', 'cursor-not-allowed');
+                }
+            }
+        }
+        
+        // 更新备忘录计数
+        function updateMemoCount() {
+            const count = Object.values(memoData).filter(item => item.inMemo).length;
+            memoCount.textContent = `${count} 个`;
+        }
+        
+        // 显示提示消息
+        function showToast(message, type = 'success') {
+            // 创建toast元素
+            const bgColor = type === 'error' ? 'bg-red-600' : 'bg-gray-800';
+            const toast = document.createElement('div');
+            toast.className = `fixed bottom-4 right-4 ${bgColor} text-white px-4 py-2 rounded-lg shadow-lg z-50 transform translate-y-10 opacity-0 transition-all duration-300`;
+            toast.textContent = message;
+            
+            // 添加到页面
+            document.body.appendChild(toast);
+            
+            // 显示toast
+            setTimeout(() => {
+                toast.classList.remove('translate-y-10', 'opacity-0');
+            }, 10);
+            
+            // 3秒后隐藏
+            setTimeout(() => {
+                toast.classList.add('translate-y-10', 'opacity-0');
+                setTimeout(() => {
+                    document.body.removeChild(toast);
+                }, 300);
+            }, 3000);
+        }
+        
+        // 绑定搜索事件
+        function bindSearchEvents() {
+            // 按钮点击搜索
+            searchBtn.addEventListener('click', searchWord);
+            
+            // 回车键搜索
+            wordInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    searchWord();
+                }
+            });
+            
+            // 添加到备忘录按钮
+            addToMemoBtn.addEventListener('click', addToMemo);
+            
+            // 清空备忘录按钮
+            clearMemoBtn.addEventListener('click', clearMemo);
+            
+            // 排序按钮
+            sortMemoBtn.addEventListener('click', sortMemoByCount);
+        }
+        
+        // 绑定添加新单词表单事件
+        function bindAddWordFormEvents() {
+            // 提交表单
+            newWordForm.addEventListener('submit', saveNewWordToMemo);
+            
+            // 取消添加
+            cancelAddWordBtn.addEventListener('click', () => {
+                hideAddNewWordForm();
+                resultArea.classList.add('hidden');
+            });
+        }
+        
+        // 绑定面板展开/折叠事件
+        function bindPanelToggleEvents() {
+            memoHeader.addEventListener('click', toggleMemoVisibility);
+            wordBankHeader.addEventListener('click', toggleWordBankVisibility);
+        }
+        
+        // 切换备忘录可见性
+        function toggleMemoVisibility() {
+            memoVisible = !memoVisible;
+            
+            if (memoVisible) {
+                // 展开备忘录
+                memoContent.classList.remove('max-h-0', 'opacity-0');
+                memoContent.classList.add('max-h-[600px]', 'opacity-100');
+                memoToggleIcon.classList.add('rotate-180');
+            } else {
+                // 折叠备忘录
+                memoContent.classList.remove('max-h-[600px]', 'opacity-100');
+                memoContent.classList.add('max-h-0', 'opacity-0');
+                memoToggleIcon.classList.remove('rotate-180');
+            }
+        }
+        
+        // 切换词库可见性
+        function toggleWordBankVisibility() {
+            wordBankVisible = !wordBankVisible;
+            
+            if (wordBankVisible) {
+                // 展开词库
+                wordBankContent.classList.remove('max-h-0', 'opacity-0');
+                wordBankContent.classList.add('max-h-[600px]', 'opacity-100');
+                wordBankToggleIcon.classList.add('rotate-180');
+            } else {
+                // 折叠词库
+                wordBankContent.classList.remove('max-h-[600px]', 'opacity-100');
+                wordBankContent.classList.add('max-h-0', 'opacity-0');
+                wordBankToggleIcon.classList.remove('rotate-180');
+            }
+        }
+        
+        // 显示添加新单词表单
+        function showAddNewWordForm() {
+            addNewWordForm.classList.remove('hidden');
+        }
+        
+        // 隐藏添加新单词表单
+        function hideAddNewWordForm() {
+            addNewWordForm.classList.add('hidden');
+        }
+        
+        // 显示结果卡片
+        function showResultCard() {
+            resultCard.classList.remove('hidden');
+        }
+        
+        // 隐藏结果卡片
+        function hideResultCard() {
+            resultCard.classList.add('hidden');
+        }
+        
+        // 显示结果区域
+        function showResultArea() {
+            resultArea.classList.remove('hidden');
+            loading.classList.add('hidden');
+            error.classList.add('hidden');
+        }
+        
+        // 显示加载状态
+        function showLoading() {
+            loading.classList.remove('hidden');
+            error.classList.add('hidden');
+            resultArea.classList.add('hidden');
+        }
+        
+        // 隐藏加载状态
+        function hideLoading() {
+            loading.classList.add('hidden');
+        }
+        
+        // 显示错误信息
+        function showError() {
+            error.classList.remove('hidden');
+            loading.classList.add('hidden');
+            resultArea.classList.add('hidden');
+        }
+        
+        // 暴露removeFromMemo函数给全局，让HTML中可以调用
+        window.removeFromMemo = removeFromMemo;
+        
+        // 页面加载完成后初始化
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
